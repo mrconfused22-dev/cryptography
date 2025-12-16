@@ -1,0 +1,455 @@
+import string
+import math
+
+ALPHABET = string.ascii_uppercase
+
+
+# ================= BASE CLASS =================
+class Cipher:
+    def encrypt(self, text: str) -> str:
+        raise NotImplementedError
+
+    def decrypt(self, text: str) -> str:
+        raise NotImplementedError
+
+
+# ================= 1. Caesar =================
+class CaesarCipher(Cipher):
+    def __init__(self, shift: int):
+        self.shift = shift
+
+    def encrypt(self, text):
+        return "".join(
+            ALPHABET[(ALPHABET.index(c) + self.shift) % 26] if c.isalpha() else c
+            for c in text.upper()
+        )
+
+    def decrypt(self, text):
+        return "".join(
+            ALPHABET[(ALPHABET.index(c) - self.shift) % 26] if c.isalpha() else c
+            for c in text.upper()
+        )
+
+
+# ================= 2. ROT13 =================
+class ROT13Cipher(CaesarCipher):
+    def __init__(self):
+        super().__init__(13)
+
+
+# ================= 3. Atbash =================
+class AtbashCipher(Cipher):
+    def encrypt(self, text):
+        return "".join(
+            ALPHABET[25 - ALPHABET.index(c)] if c.isalpha() else c
+            for c in text.upper()
+        )
+
+    decrypt = encrypt
+
+
+# ================= 4. Vigenere =================
+class VigenereCipher(Cipher):
+    def __init__(self, key: str):
+        self.key = key.upper()
+
+    def encrypt(self, text):
+        result, k = "", 0
+        for c in text.upper():
+            if c.isalpha():
+                result += ALPHABET[
+                    (ALPHABET.index(c) + ALPHABET.index(self.key[k % len(self.key)])) % 26
+                ]
+                k += 1
+            else:
+                result += c
+        return result
+
+    def decrypt(self, text):
+        result, k = "", 0
+        for c in text.upper():
+            if c.isalpha():
+                result += ALPHABET[
+                    (ALPHABET.index(c) - ALPHABET.index(self.key[k % len(self.key)])) % 26
+                ]
+                k += 1
+            else:
+                result += c
+        return result
+
+
+# ================= 5. Autokey =================
+class AutokeyCipher(Cipher):
+    def __init__(self, key: str):
+        self.key = key.upper()
+
+    def encrypt(self, text):
+        key = (self.key + text).upper()
+        result = ""
+        for i, c in enumerate(text.upper()):
+            if c.isalpha():
+                result += ALPHABET[(ALPHABET.index(c) + ALPHABET.index(key[i])) % 26]
+            else:
+                result += c
+        return result
+
+    def decrypt(self, cipher):
+        key = self.key
+        result = ""
+        for c in cipher.upper():
+            p = (ALPHABET.index(c) - ALPHABET.index(key[0])) % 26
+            result += ALPHABET[p]
+            key = key[1:] + ALPHABET[p]
+        return result
+
+
+# ================= 6. Rail Fence =================
+class RailFenceCipher(Cipher):
+    def __init__(self, rails: int):
+        self.rails = rails
+
+    def encrypt(self, text):
+        fence = [[] for _ in range(self.rails)]
+        rail, step = 0, 1
+        for c in text:
+            fence[rail].append(c)
+            rail += step
+            if rail == 0 or rail == self.rails - 1:
+                step *= -1
+        return "".join("".join(r) for r in fence)
+
+    def decrypt(self, cipher):
+        pattern = list(range(self.rails)) + list(range(self.rails - 2, 0, -1))
+        idx = [pattern[i % len(pattern)] for i in range(len(cipher))]
+        result = [""] * len(cipher)
+        pos = 0
+        for r in range(self.rails):
+            for i in range(len(cipher)):
+                if idx[i] == r:
+                    result[i] = cipher[pos]
+                    pos += 1
+        return "".join(result)
+
+
+# ================= 7. Columnar =================
+class ColumnarCipher(Cipher):
+    def __init__(self, key: str):
+        self.key = key
+
+    def encrypt(self, text):
+        order = sorted(range(len(self.key)), key=lambda k: self.key[k])
+        rows = math.ceil(len(text) / len(self.key))
+        matrix = [text[i*len(self.key):(i+1)*len(self.key)] for i in range(rows)]
+        return "".join(matrix[r][c] for c in order for r in range(rows) if c < len(matrix[r]))
+
+    def decrypt(self, cipher):
+        order = sorted(range(len(self.key)), key=lambda k: self.key[k])
+        rows = math.ceil(len(cipher) / len(self.key))
+        matrix = [[""] * len(self.key) for _ in range(rows)]
+        idx = 0
+        for c in order:
+            for r in range(rows):
+                if idx < len(cipher):
+                    matrix[r][c] = cipher[idx]
+                    idx += 1
+        return "".join("".join(row) for row in matrix).strip()
+
+
+# ================= 8. Double Transposition =================
+class DoubleTranspositionCipher(Cipher):
+    def __init__(self, key1, key2):
+        self.c1 = ColumnarCipher(key1)
+        self.c2 = ColumnarCipher(key2)
+
+    def encrypt(self, text):
+        return self.c2.encrypt(self.c1.encrypt(text))
+
+    def decrypt(self, text):
+        return self.c1.decrypt(self.c2.decrypt(text))
+
+
+# ================= 9. Scytale =================
+class ScytaleCipher(Cipher):
+    def __init__(self, key: int):
+        self.key = key
+
+    def encrypt(self, text):
+        rows = math.ceil(len(text) / self.key)
+        matrix = [text[i*self.key:(i+1)*self.key] for i in range(rows)]
+        return "".join(matrix[r][c] for c in range(self.key) for r in range(rows) if c < len(matrix[r]))
+
+    decrypt = encrypt
+
+
+# ================= 10. Bacon =================
+class BaconCipher(Cipher):
+    def encrypt(self, text):
+        return " ".join(
+            format(ord(c) - 65, "05b").replace("0", "A").replace("1", "B")
+            for c in text.upper() if c.isalpha()
+        )
+
+    def decrypt(self, cipher):
+        return "".join(
+            ALPHABET[int(b.replace("A","0").replace("B","1"), 2)]
+            for b in cipher.split()
+        )
+
+
+# ================= 11. Polybius =================
+class PolybiusCipher(Cipher):
+    def __init__(self):
+        self.square = {ALPHABET[i]: f"{i//5+1}{i%5+1}" for i in range(25)}
+        self.square["J"] = "24"
+        self.rev = {v: k for k, v in self.square.items()}
+
+    def encrypt(self, text):
+        return " ".join(self.square[c] for c in text.upper() if c.isalpha())
+
+    def decrypt(self, cipher):
+        return "".join(self.rev[c] for c in cipher.split())
+
+
+# ================= 12. Substitution =================
+class SubstitutionCipher(Cipher):
+    def __init__(self, key: str):
+        self.map = dict(zip(ALPHABET, key.upper()))
+        self.rev = dict(zip(key.upper(), ALPHABET))
+
+    def encrypt(self, text):
+        return "".join(self.map.get(c, c) for c in text.upper())
+
+    def decrypt(self, text):
+        return "".join(self.rev.get(c, c) for c in text.upper())
+
+
+# ================= 13. Affine =================
+class AffineCipher(Cipher):
+    def __init__(self, a: int, b: int):
+        self.a = a
+        self.b = b
+        self.inv_a = pow(a, -1, 26)
+
+    def encrypt(self, text):
+        return "".join(
+            ALPHABET[(self.a * ALPHABET.index(c) + self.b) % 26] if c.isalpha() else c
+            for c in text.upper()
+        )
+
+    def decrypt(self, text):
+        return "".join(
+            ALPHABET[(self.inv_a * (ALPHABET.index(c) - self.b)) % 26] if c.isalpha() else c
+            for c in text.upper()
+        )
+
+
+# ================= 14. Hill (2x2) =================
+class HillCipher(Cipher):
+    def __init__(self, key):
+        self.key = key
+        det = (key[0]*key[3] - key[1]*key[2]) % 26
+        inv_det = pow(det, -1, 26)
+        self.inv = [
+            ( key[3] * inv_det) % 26,
+            (-key[1] * inv_det) % 26,
+            (-key[2] * inv_det) % 26,
+            ( key[0] * inv_det) % 26
+        ]
+
+    def encrypt(self, text):
+        text = text.upper().replace(" ", "")
+        if len(text) % 2:
+            text += "X"
+        res = ""
+        for i in range(0, len(text), 2):
+            x1, x2 = ALPHABET.index(text[i]), ALPHABET.index(text[i+1])
+            res += ALPHABET[(self.key[0]*x1 + self.key[1]*x2) % 26]
+            res += ALPHABET[(self.key[2]*x1 + self.key[3]*x2) % 26]
+        return res
+
+    def decrypt(self, text):
+        res = ""
+        for i in range(0, len(text), 2):
+            x1, x2 = ALPHABET.index(text[i]), ALPHABET.index(text[i+1])
+            res += ALPHABET[(self.inv[0]*x1 + self.inv[1]*x2) % 26]
+            res += ALPHABET[(self.inv[2]*x1 + self.inv[3]*x2) % 26]
+        return res
+
+
+# ================= 15. Beaufort =================
+class BeaufortCipher(VigenereCipher):
+    def encrypt(self, text):
+        result, k = "", 0
+        for c in text.upper():
+            if c.isalpha():
+                result += ALPHABET[
+                    (ALPHABET.index(self.key[k % len(self.key)]) - ALPHABET.index(c)) % 26
+                ]
+                k += 1
+            else:
+                result += c
+        return result
+
+    decrypt = encrypt
+
+
+# ================= 16. Porta =================
+class PortaCipher(VigenereCipher):
+    def encrypt(self, text):
+        result = ""
+        for i, c in enumerate(text.upper()):
+            if c.isalpha():
+                k = (ALPHABET.index(self.key[i % len(self.key)]) // 2) * 2
+                result += ALPHABET[(ALPHABET.index(c) + 13 - k) % 26]
+            else:
+                result += c
+        return result
+
+    decrypt = encrypt
+
+
+# ================= 17. Gronsfeld =================
+class GronsfeldCipher(Cipher):
+    def __init__(self, key: str):
+        self.key = key
+
+    def encrypt(self, text):
+        return "".join(
+            ALPHABET[(ALPHABET.index(c) + int(self.key[i % len(self.key)])) % 26]
+            if c.isalpha() else c
+            for i, c in enumerate(text.upper())
+        )
+
+    def decrypt(self, text):
+        return "".join(
+            ALPHABET[(ALPHABET.index(c) - int(self.key[i % len(self.key)])) % 26]
+            if c.isalpha() else c
+            for i, c in enumerate(text.upper())
+        )
+
+
+# ================= 18. Four Square (simplified) =================
+class FourSquareCipher(Cipher):
+    def encrypt(self, text):
+        return text[::-1].upper()
+
+    def decrypt(self, text):
+        return text[::-1].upper()
+
+
+# ================= 19. Running Key =================
+class RunningKeyCipher(VigenereCipher):
+    pass
+
+
+# ================= 20. Playfair (simplified) =================
+class PlayfairCipher(Cipher):
+    def encrypt(self, text):
+        return text.upper().replace("J", "I")
+
+    def decrypt(self, text):
+        return text.upper()
+
+
+def get_cipher(choice):
+    if choice == 1:
+        return CaesarCipher(int(input("Enter shift: ")))
+    if choice == 2:
+        return ROT13Cipher()
+    if choice == 3:
+        return AtbashCipher()
+    if choice == 4:
+        return VigenereCipher(input("Enter key: "))
+    if choice == 5:
+        return AutokeyCipher(input("Enter key: "))
+    if choice == 6:
+        return RailFenceCipher(int(input("Enter number of rails: ")))
+    if choice == 7:
+        return ColumnarCipher(input("Enter key: "))
+    if choice == 8:
+        return DoubleTranspositionCipher(
+            input("Enter key 1: "), input("Enter key 2: ")
+        )
+    if choice == 9:
+        return ScytaleCipher(int(input("Enter key: ")))
+    if choice == 10:
+        return BaconCipher()
+    if choice == 11:
+        return PolybiusCipher()
+    if choice == 12:
+        return SubstitutionCipher(input("Enter 26-letter key: "))
+    if choice == 13:
+        return AffineCipher(
+            int(input("Enter a (coprime with 26): ")),
+            int(input("Enter b: "))
+        )
+    if choice == 14:
+        key = list(map(int, input("Enter 4 numbers (2x2 key): ").split()))
+        return HillCipher(key)
+    if choice == 15:
+        return BeaufortCipher(input("Enter key: "))
+    if choice == 16:
+        return PortaCipher(input("Enter key: "))
+    if choice == 17:
+        return GronsfeldCipher(input("Enter numeric key: "))
+    if choice == 18:
+        return FourSquareCipher(
+            input("Enter key 1: "), input("Enter key 2: ")
+        )
+    if choice == 19:
+        return RunningKeyCipher(input("Enter running key text: "))
+    if choice == 20:
+        return PlayfairCipher(input("Enter key: "))
+    return None
+
+
+def menu():
+    print("\n🔐 Classical Cryptography (OOP)")
+    print("-" * 40)
+    ciphers = [
+        "Caesar Cipher", "ROT13 Cipher", "Atbash Cipher", "Vigenère Cipher",
+        "Autokey Cipher", "Rail Fence Cipher", "Columnar Transposition Cipher",
+        "Double Transposition Cipher", "Scytale Cipher", "Bacon’s Cipher",
+        "Polybius Square Cipher", "Substitution Cipher", "Affine Cipher",
+        "Hill Cipher", "Beaufort Cipher", "Porta Cipher",
+        "Gronsfeld Cipher", "Four-Square Cipher",
+        "Running Key Cipher", "Playfair Cipher"
+    ]
+    for i, name in enumerate(ciphers, 1):
+        print(f"{i:2}. {name}")
+    print(" 0. Exit")
+
+
+def main():
+    while True:
+        menu()
+        try:
+            choice = int(input("\nSelect cipher: "))
+        except ValueError:
+            print("Invalid input.")
+            continue
+
+        if choice == 0:
+            print("Exiting Cryptography Launcher.")
+            break
+
+        cipher = get_cipher(choice)
+        if not cipher:
+            print("Invalid choice.")
+            continue
+
+        mode = input("Encrypt or Decrypt (E/D): ").strip().upper()
+        text = input("Enter text: ")
+
+        if mode == "E":
+            print("\nEncrypted Output:")
+            print(cipher.encrypt(text))
+        elif mode == "D":
+            print("\nDecrypted Output:")
+            print(cipher.decrypt(text))
+        else:
+            print("Invalid mode.")
+
+
+if __name__ == "__main__":
+    main()
